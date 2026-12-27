@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Todo</title>
+<meta name="description" content="仕事とプライベートのTodoリスト">
+<meta name="theme-color" content="#f3f4f6" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#111316" media="(prefers-color-scheme: dark)">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Todo">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="format-detection" content="telephone=no">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="stylesheet" href="style.css">
+<script type="module" src="app.js"></script>
+</head>
+<body>
+
+<header class="top">
+  <nav class="tabs" aria-label="区分の切り替え">
+    <button type="button" data-tab="work">仕事</button>
+    <button type="button" data-tab="private">プライベート</button>
+    <button type="button" data-tab="all">すべて</button>
+  </nav>
+  <button type="button" class="menu-btn" id="open-backup" aria-label="バックアップ">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>
+  </button>
+</header>
+
+<main>
+  <section id="picks" class="picks" hidden>
+    <h2>午前のおすすめ</h2>
+    <ul id="picks-list" class="list"></ul>
+  </section>
+  <section aria-label="未完了のタスク">
+    <ul id="open-list" class="list"></ul>
+    <p id="empty" class="empty" hidden>未完了のタスクはありません。<br>下の欄にタスク名を入れると追加できます。</p>
+  </section>
+  <details id="done" class="done" hidden>
+    <summary>完了したタスク <span id="done-count"></span></summary>
+    <ul id="done-list" class="list"></ul>
+  </details>
+</main>
+
+<div class="bottom" id="bottom">
+  <div class="toast" id="toast" hidden>
+    <span id="toast-text" role="status"></span>
+    <button type="button" id="toast-undo">元に戻す</button>
+  </div>
+  <form id="quick" class="quick" autocomplete="off">
+    <fieldset class="quick-cat" id="quick-cat" hidden>
+      <legend>追加先</legend>
+      <label class="cat-work"><input type="radio" name="quickCategory" value="work"><span>仕事</span></label>
+      <label class="cat-private"><input type="radio" name="quickCategory" value="private"><span>プライベート</span></label>
+    </fieldset>
+    <div class="quick-row">
+      <input id="quick-title" type="text" placeholder="タスク名を入力" aria-label="タスク名" enterkeyhint="done" maxlength="200">
+      <button type="button" id="quick-detail" class="sub">詳細</button>
+      <button type="submit" class="primary">追加</button>
+    </div>
+  </form>
+</div>
+
+<dialog id="editor" aria-labelledby="editor-heading">
+  <form id="editor-form" class="sheet" novalidate autocomplete="off">
+    <div class="sheet-head">
+      <button type="button" class="text-btn" data-close>キャンセル</button>
+      <h2 id="editor-heading">タスクを追加</h2>
+      <button type="submit" class="text-btn strong">保存</button>
+    </div>
+    <div class="sheet-body">
+      <label class="field">
+        <span class="label">タスク名</span>
+        <input name="title" type="text" maxlength="200" enterkeyhint="done" aria-describedby="title-error">
+        <span class="error" id="title-error" role="alert" hidden>タスク名を入力してください</span>
+      </label>
+      <fieldset class="field">
+        <legend class="label">区分</legend>
+        <div class="seg">
+          <label class="cat-work"><input type="radio" name="category" value="work"><span>仕事</span></label>
+          <label class="cat-private"><input type="radio" name="category" value="private"><span>プライベート</span></label>
+        </div>
+      </fieldset>
+      <div class="field">
+        <span class="label">締め切り</span>
+        <div class="when">
+          <label class="picker"><input name="date" type="date" max="9999-12-31" aria-label="締め切りの日付"><span class="ph">日付なし</span></label>
+          <button type="button" class="sub" id="clear-date" aria-label="日付を消す">消す</button>
+        </div>
+        <div class="when">
+          <label class="picker"><input name="time" type="time" aria-label="締め切りの時刻"><span class="ph">時刻なし</span></label>
+          <button type="button" class="sub" id="clear-time" aria-label="時刻を消す">消す</button>
+        </div>
+        <p class="hint">時刻は日付を選ぶと設定できます。時刻なしは、その日の23:59までとして扱います。</p>
+      </div>
+      <fieldset class="field">
+        <legend class="label">緊急度</legend>
+        <div class="seg">
+          <label><input type="radio" name="urgency" value="high"><span>高</span></label>
+          <label><input type="radio" name="urgency" value="mid"><span>中</span></label>
+          <label><input type="radio" name="urgency" value="low"><span>低</span></label>
+        </div>
+      </fieldset>
+      <fieldset class="field">
+        <legend class="label">重要度</legend>
+        <div class="seg">
+          <label><input type="radio" name="importance" value="high"><span>高</span></label>
+          <label><input type="radio" name="importance" value="mid"><span>中</span></label>
+          <label><input type="radio" name="importance" value="low"><span>低</span></label>
+        </div>
+      </fieldset>
+      <button type="button" id="delete" class="danger">このタスクを削除</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="backup" aria-labelledby="backup-heading">
+  <div class="sheet">
+    <div class="sheet-head">
+      <button type="button" class="text-btn" data-close>閉じる</button>
+      <h2 id="backup-heading">バックアップ</h2>
+      <span></span>
+    </div>
+    <div class="sheet-body">
+      <div class="field">
+        <button type="button" id="export" class="primary wide">ファイルに書き出す</button>
+        <p class="hint">共有画面が開いたら「"ファイル"に保存」を選びます。</p>
+      </div>
+      <div class="field">
+        <button type="button" id="import" class="sub wide">ファイルから読み込む</button>
+        <p class="hint">今のタスクは、読み込んだ内容に置き換わります。</p>
+        <input type="file" id="import-file" accept=".json,application/json" hidden>
+      </div>
+      <p class="hint">タスクはこのiPhoneの中だけに保存されます。アプリをホーム画面から削除すると消えるため、ときどき書き出しておくと安心です。</p>
+    </div>
+  </div>
+</dialog>
+
+</body>
+</html>
