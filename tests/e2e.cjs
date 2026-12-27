@@ -159,10 +159,44 @@ const server = http.createServer((req, res) => {
     await page.waitForFunction((n) => document.querySelectorAll('main .task').length === n, all.length);
     assert.deepEqual(await page.locator('main .title').allTextContents(), all);
   });
+  await step('Claudeに相談: コピーして開く・編集中の内容も反映', async () => {
+    const ctx = page.context();
+    await ctx.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await ctx.route('https://claude.ai/**', (r) => r.fulfill({ contentType: 'text/html', body: 'claude' }));
+    const consult = async (id) => {
+      const [popup] = await Promise.all([ctx.waitForEvent('page'), page.click(id)]);
+      await popup.waitForLoadState();
+      assert.equal(popup.url(), 'https://claude.ai/new'); // タスクの内容をURLに含めない
+      await popup.close();
+      await page.waitForSelector(`${id}-status:has-text("コピーしました")`);
+      await page.bringToFront();
+      return page.evaluate(() => navigator.clipboard.readText());
+    };
+    await page.click('.task:has-text("見積書を送る") .body');
+    await page.fill('[name=title]', '見積書を直す');
+    if (shots) await page.locator('#editor').evaluate((d) => { d.scrollTop = 9999; });
+    if (shots) await page.screenshot({ path: `${shots}/editor.png` });
+    assert.match(await consult('#consult-task'), /タスク:見積書を直す\(区分:仕事/);
+    await page.click('#editor [data-close]');
+    await page.click('[data-tab=private]');
+    await page.click('#open-backup');
+    if (shots) await page.screenshot({ path: `${shots}/menu.png` });
+    const text = await consult('#consult-list');
+    assert.match(text, /一覧\(2件\)/);
+    assert.match(text, /1\. 歯医者を予約/);
+    assert.doesNotMatch(text, /見積書/);
+    await page.click('#backup [data-close]');
+    await page.click('[data-tab=all]');
+    await page.click('#done summary');
+    await page.click('#done-list .body');
+    assert.equal(await page.isVisible('#consult-task'), false);
+    await page.click('#editor [data-close]');
+    await page.click('#done summary');
+  });
   await step('ボタン44px以上・入力欄16px以上・横はみ出しなし', async () => {
     const check = () => page.evaluate(() => {
       const bad = [];
-      for (const el of document.querySelectorAll('button, summary, .seg span, .quick-cat span')) {
+      for (const el of document.querySelectorAll('button, summary, .consult, .seg span, .quick-cat span')) {
         const r = el.getBoundingClientRect();
         if (r.width && (r.height < 44 || r.width < 44)) bad.push(el.outerHTML.slice(0, 80));
       }

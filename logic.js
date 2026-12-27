@@ -64,6 +64,40 @@ export function formatDeadline(t, now) {
   return t.time ? `${day} ${t.time}` : day;
 }
 
+// Claudeに貼り付ける相談文。後で読んでも通じるよう、締め切りは「今日」ではなく日付で書く
+function consultLine(t, now) {
+  const d = deadlineDate(t);
+  const due = d
+    ? `${t.date}(${'日月火水木金土'[d.getDay()]})${t.time ? ` ${t.time}` : ''}${isOverdue(t, now) ? '【期限切れ】' : ''}`
+    : 'なし';
+  return `${t.title}(区分:${CATEGORIES[t.category]}、締め切り:${due}、緊急度:${LEVELS[t.urgency]}、重要度:${LEVELS[t.importance]})`;
+}
+function consultNow(now) {
+  const time = `${pad(now.getHours())}:${pad(now.getMinutes())}`;
+  return `現在の日時:${dateKey(now)}(${'日月火水木金土'[now.getDay()]}) ${time}`;
+}
+
+export function consultTask(t, now) {
+  return `次のタスクの進め方を相談させてください。
+
+${consultNow(now)}
+タスク:${consultLine(t, now)}
+
+最初の一歩と、完了までの手順を具体的に教えてください。判断に必要な情報が足りなければ、先に質問してください。`;
+}
+
+export function consultList(tasks, tab, now) {
+  const { picks, rest } = buildView(tasks, tab, now);
+  const open = [...picks, ...rest].sort(compareTasks);
+  return `未完了のタスクについて、今日の進め方を相談させてください。
+
+${consultNow(now)}
+タスク一覧(${open.length}件):
+${open.map((t, i) => `${i + 1}. ${consultLine(t, now)}`).join('\n')}
+
+今日は何から始めるべきか、順番と理由を教えてください。後回しにしてよいものがあれば、それも教えてください。`;
+}
+
 export function newId() {
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 }

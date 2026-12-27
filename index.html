@@ -26,7 +26,7 @@
     <button type="button" data-tab="private">プライベート</button>
     <button type="button" data-tab="all">すべて</button>
   </nav>
-  <button type="button" class="menu-btn" id="open-backup" aria-label="バックアップ">
+  <button type="button" class="menu-btn" id="open-backup" aria-label="メニュー">
     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>
   </button>
 </header>
@@ -135,6 +135,10 @@
           <label><input type="radio" name="importance" value="low"><span>低</span></label>
         </div>
       </fieldset>
+      <div class="field" id="consult-task-field">
+        <a class="sub wide consult" id="consult-task" href="https://claude.ai/new" target="_blank" rel="noopener">Claudeに相談</a>
+        <p class="hint" id="consult-task-status" role="status"></p>
+      </div>
       <button type="button" id="delete" class="danger">このタスクを削除</button>
     </div>
   </form>
@@ -144,11 +148,17 @@
   <div class="sheet">
     <div class="sheet-head">
       <button type="button" class="text-btn" data-close>閉じる</button>
-      <h2 id="backup-heading">バックアップ</h2>
+      <h2 id="backup-heading">メニュー</h2>
       <span></span>
     </div>
     <div class="sheet-body">
+      <div class="field" id="consult-list-field">
+        <h3 class="label">Claudeに相談</h3>
+        <a class="sub wide consult" id="consult-list" href="https://claude.ai/new" target="_blank" rel="noopener"></a>
+        <p class="hint" id="consult-list-status" role="status"></p>
+      </div>
       <div class="field">
+        <h3 class="label">バックアップ</h3>
         <button type="button" id="export" class="primary wide">ファイルに書き出す</button>
         <p class="hint">共有画面が開いたら「"ファイル"に保存」を選びます。</p>
       </div>

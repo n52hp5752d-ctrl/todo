@@ -1,5 +1,5 @@
 import {
-  CATEGORIES, LEVELS, buildView, dateKey, formatDeadline, isOverdue,
+  CATEGORIES, LEVELS, buildView, consultList, consultTask, dateKey, formatDeadline, isOverdue,
   makeBackup, newId, normalizeTasks, parseBackup,
 } from './logic.js';
 
@@ -205,6 +205,8 @@ function openEditor(task) {
   editingId = task.id;
   for (const name of ['title', 'category', 'date', 'time', 'urgency', 'importance']) field[name].value = task[name];
   $('title-error').hidden = true;
+  $('consult-task-field').hidden = task.done;
+  $('consult-task-status').textContent = CONSULT_HINT;
   syncDateFields();
   editor.showModal();
   editor.scrollTop = 0;
@@ -219,22 +221,24 @@ for (const name of ['date', 'time']) {
   });
 }
 
+const editorValues = () => ({
+  title: field.title.value.trim(),
+  category: field.category.value,
+  date: field.date.value,
+  time: field.time.value,
+  urgency: field.urgency.value,
+  importance: field.importance.value,
+});
+
 form.addEventListener('submit', (e) => {
   e.preventDefault();
-  const title = field.title.value.trim();
+  const values = editorValues();
+  const { title } = values;
   $('title-error').hidden = !!title;
   if (!title) {
     field.title.focus();
     return;
   }
-  const values = {
-    title,
-    category: field.category.value,
-    date: field.date.value,
-    time: field.time.value,
-    urgency: field.urgency.value,
-    importance: field.importance.value,
-  };
   editor.close();
   commit(tasks.map((t) => (t.id === editingId ? { ...t, ...values } : t)));
 });
@@ -254,9 +258,33 @@ for (const b of document.querySelectorAll('[data-close]')) {
   b.addEventListener('click', () => b.closest('dialog').close());
 }
 
-/* ---------- バックアップ ---------- */
+/* ---------- Claudeに相談 ---------- */
 
-$('open-backup').addEventListener('click', () => $('backup').showModal());
+const CONSULT_HINT = '相談文をコピーしてClaudeを開きます。入力欄に貼り付けて送ってください。';
+
+// リンクとして開くので、画面の移動はブラウザに任せてここではコピーだけを行う
+function setupConsult(id, makeText) {
+  $(id).addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(makeText());
+      $(`${id}-status`).textContent = 'コピーしました。Claudeの入力欄に貼り付けて送ってください。';
+    } catch {
+      $(`${id}-status`).textContent = 'コピーできませんでした。もう一度押してください。';
+    }
+  });
+}
+setupConsult('consult-task', () => consultTask({ ...editorValues(), done: false }, new Date()));
+setupConsult('consult-list', () => consultList(tasks, tab, new Date()));
+
+/* ---------- メニュー・バックアップ ---------- */
+
+$('open-backup').addEventListener('click', () => {
+  const count = tasks.filter((t) => !t.done && (tab === 'all' || t.category === tab)).length;
+  $('consult-list-field').hidden = !count;
+  $('consult-list').textContent = `${tab === 'all' ? 'すべて' : CATEGORIES[tab]}の未完了${count}件を相談`;
+  $('consult-list-status').textContent = CONSULT_HINT;
+  $('backup').showModal();
+});
 
 function download(file) {
   const a = document.createElement('a');

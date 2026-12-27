@@ -57,7 +57,7 @@ button {
 }
 button:disabled { opacity: .4; }
 :focus-visible { outline: 3px solid var(--work); outline-offset: 2px; }
-h2, p, ul, fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
+h2, h3, p, ul, fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
 
 /* 上部のタブ */
 .top {
@@ -162,6 +162,7 @@ input[type="text"], .picker input {
 .primary { padding: 0 16px; background: var(--ink); color: var(--card); font-weight: 700; }
 .sub { padding: 0 12px; background: var(--fill); }
 .wide { width: 100%; min-height: 50px; }
+.consult { display: grid; place-items: center; border-radius: 10px; color: inherit; font-weight: 600; text-decoration: none; }
 
 .toast {
   position: absolute;

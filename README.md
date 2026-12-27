@@ -1,6 +1,6 @@
 # Todo
 
-iPhoneのホーム画面に追加して使う、1人用のTodoリストです。サーバーは使わず、タスクは端末の中(localStorage)だけに保存します。
+iPhoneのホーム画面に追加して使う、1人用のTodoリストです。サーバーは使わず、タスクは端末の中(localStorage)だけに保存します。「Claudeに相談」は相談文をコピーしてclaude.aiを開くだけで、自動では送信しません。
 
 - `index.html` / `style.css` / `app.js`:画面
 - `logic.js`:並び順、午前のおすすめ、バックアップの検証

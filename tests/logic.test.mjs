@@ -1,7 +1,7 @@
 // 実行: node --test tests/logic.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildView, compareTasks, isMorning, isOverdue, makeBackup, normalizeTask, parseBackup, formatDeadline } from '../logic.js';
+import { buildView, compareTasks, isMorning, isOverdue, makeBackup, normalizeTask, parseBackup, formatDeadline, consultTask, consultList } from '../logic.js';
 
 let n = 0;
 const T = (title, o = {}) => normalizeTask({ id: `t${n}`, title, createdAt: ++n, ...o });
@@ -73,4 +73,14 @@ test('締め切りの表示', () => {
   assert.equal(formatDeadline(T('a', { date: '2026-06-10', time: '18:00' }), at(9)), '今日 18:00');
   assert.equal(formatDeadline(T('a', { date: '2026-06-15' }), at(9)), '6/15(月)');
   assert.equal(formatDeadline(T('a', { date: '2027-01-01' }), at(9)), '2027/1/1(金)');
+});
+
+test('Claudeへの相談文', () => {
+  const a = T('見積書', { date: '2026-06-09', time: '18:00', urgency: 'high' });
+  const one = consultTask(a, at(9, 5));
+  assert.match(one, /現在の日時:2026-06-10\(水\) 09:05/);
+  assert.match(one, /見積書\(区分:仕事、締め切り:2026-06-09\(火\) 18:00【期限切れ】、緊急度:高、重要度:中\)/);
+  const list = consultList([T('後', { importance: 'high' }), a, T('済', { done: true }), T('私用', { category: 'private' })], 'work', at(9));
+  assert.match(list, /一覧\(2件\):\n1\. 見積書.*\n2\. 後\(区分:仕事、締め切り:なし/);
+  assert.doesNotMatch(list, /済\(|私用\(/);
 });
