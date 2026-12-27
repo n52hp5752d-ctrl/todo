@@ -1,7 +1,7 @@
 // 実行: node --test tests/logic.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildView, compareTasks, isMorning, isOverdue, makeBackup, normalizeTask, parseBackup, formatDeadline, consultTask, consultList } from '../logic.js';
+import { buildView, compareTasks, isMorning, isOverdue, makeBackup, normalizeTask, parseBackup, formatDeadline, consultTask, consultList, parseChat, chatRequest } from '../logic.js';
 
 let n = 0;
 const T = (title, o = {}) => normalizeTask({ id: `t${n}`, title, createdAt: ++n, ...o });
@@ -83,4 +83,24 @@ test('Claudeへの相談文', () => {
   const list = consultList([T('後', { importance: 'high' }), a, T('済', { done: true }), T('私用', { category: 'private' })], 'work', at(9));
   assert.match(list, /一覧\(2件\):\n1\. 見積書.*\n2\. 後\(区分:仕事、締め切り:なし/);
   assert.doesNotMatch(list, /済\(|私用\(/);
+});
+
+test('チャットの読み取り', () => {
+  const now = at(9);
+  const brief = (text) => parseChat(text, 'private', now).map((t) => [t.title, t.category, t.date, t.time, t.urgency, t.importance].join('/'));
+  // 決まった形の行があれば、前後の説明や箇条書きは無視する
+  assert.deepEqual(brief('はい、まとめます。\n- 説明の箇条書き\n```\n- 見積書を確認 | 仕事 | 2026-12-28 15:00 | 緊急:高 | 重要:低\n- **予約** | プライベート | なし | 緊急:中 | 重要:中\n```\n以上です。'),
+    ['見積書を確認/work/2026-12-28/15:00/high/low', '予約/private///mid/mid']);
+  // 表・全角・表記ゆれ・年の省略
+  assert.deepEqual(brief('| タスク | 区分 | 締め切り |\n|---|---|---|\n| A | 仕事 | 7月1日(水) 9:05 |\nB ｜ 緊急度:高 ｜ 明日\n1. C | 1/5 | 重要度:高\n- D | メモ | 仕事'),
+    ['A/work/2026-07-01/09:05/mid/mid', 'B/private/2026-06-11//high/mid', 'C/private/2027-01-05//mid/high', 'D | メモ/work///mid/mid']);
+  // ありえない日付は締め切りなしにする
+  assert.deepEqual(brief('- A | 仕事 | 2026-02-31 10:00'), ['A/work///mid/mid']);
+  // 普通の箇条書き、ただの行
+  assert.deepEqual(brief('# 見出し\nやること:\n1. **電話**する\n・[資料](https://x.jp)を読む\n- [ ] 3.5%に直す').map((s) => s.split('/private')[0]), ['電話する', '資料を読む', '3.5%に直す']);
+  assert.deepEqual(brief('牛乳\n\n3.5インチの箱').length, 2);
+  assert.deepEqual(brief(' \n---\n'), []);
+  assert.equal(new Set(parseChat('- a\n- a', 'work', now).map((t) => t.id)).size, 2);
+  // 頼み方の文そのものを貼っても、決まった形のタスクとは読まない
+  assert.ok(!brief(chatRequest(now)).some((s) => /high|low/.test(s)));
 });

@@ -158,6 +158,11 @@
         <p class="hint" id="consult-list-status" role="status"></p>
       </div>
       <div class="field">
+        <h3 class="label">チャットの内容を取り込む</h3>
+        <button type="button" id="open-chat" class="sub wide">チャットから追加</button>
+        <p class="hint">Claudeの回答を貼り付けて、まとめてタスクに追加します。</p>
+      </div>
+      <div class="field">
         <h3 class="label">バックアップ</h3>
         <button type="button" id="export" class="primary wide">ファイルに書き出す</button>
         <p class="hint">共有画面が開いたら「"ファイル"に保存」を選びます。</p>
@@ -170,6 +175,30 @@
       <p class="hint">タスクはこのiPhoneの中だけに保存されます。アプリをホーム画面から削除すると消えるため、ときどき書き出しておくと安心です。</p>
     </div>
   </div>
+</dialog>
+
+<dialog id="chat" aria-labelledby="chat-heading">
+  <form class="sheet" id="chat-form" autocomplete="off">
+    <div class="sheet-head">
+      <button type="button" class="text-btn" data-close>キャンセル</button>
+      <h2 id="chat-heading">チャットから追加</h2>
+      <button type="submit" class="text-btn strong" id="chat-add">追加</button>
+    </div>
+    <div class="sheet-body">
+      <div class="field">
+        <button type="button" id="chat-request" class="sub wide">Claudeへの頼み方をコピー</button>
+        <p class="hint" id="chat-request-status" role="status"></p>
+      </div>
+      <label class="field">
+        <span class="label">Claudeの回答を貼り付け</span>
+        <textarea id="chat-text" rows="5" placeholder="長押しして「ペースト」"></textarea>
+      </label>
+      <div class="field" id="chat-preview" hidden>
+        <h3 class="label" id="chat-count" role="status"></h3>
+        <ul id="chat-list" class="list"></ul>
+      </div>
+    </div>
+  </form>
 </dialog>
 
 </body>

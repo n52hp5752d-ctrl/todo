@@ -193,14 +193,37 @@ const server = http.createServer((req, res) => {
     await page.click('#editor [data-close]');
     await page.click('#done summary');
   });
+  await step('チャットから追加: 確認・選択・登録済み・元に戻す', async () => {
+    const before = await page.locator('main .title').allTextContents();
+    await page.click('[data-tab=work]');
+    await page.click('#open-backup');
+    await page.click('#open-chat');
+    assert.ok(await page.isDisabled('#chat-add'));
+    await page.click('#chat-request');
+    await page.waitForSelector('#chat-request-status:has-text("コピーしました")');
+    assert.match(await page.evaluate(() => navigator.clipboard.readText()), /ここまでの会話から/);
+    await page.fill('#chat-text', 'まとめました。\n- 見積書を送る | 仕事 | なし | 緊急:中 | 重要:中\n- <i>契約</i>を確認 | 仕事 | 2026-06-20 15:00 | 緊急:高 | 重要:低\n- 掃除 | プライベート | なし | 緊急:低 | 重要:低\n- 不要 | 仕事 | なし');
+    assert.equal(await page.textContent('#chat-count'), '4件中3件を追加します');
+    assert.match(await page.textContent('#chat-list li:first-child'), /登録済み/);
+    await page.click('#chat-list li:last-child');
+    assert.equal(await page.textContent('#chat-count'), '4件中2件を追加します');
+    if (shots) await page.screenshot({ path: `${shots}/chat.png` });
+    await page.click('#chat-add');
+    assert.match(await page.textContent('#toast-text'), /2件を追加しました\(うち1件は別のタブ\)/);
+    assert.ok((await titles(page, 'open-list')).includes('<i>契約</i>を確認'));
+    await page.click('[data-tab=all]');
+    assert.equal(await page.locator('main .task').count(), before.length + 2);
+    await page.click('#toast-undo');
+    assert.deepEqual(await page.locator('main .title').allTextContents(), before);
+  });
   await step('ボタン44px以上・入力欄16px以上・横はみ出しなし', async () => {
     const check = () => page.evaluate(() => {
       const bad = [];
-      for (const el of document.querySelectorAll('button, summary, .consult, .seg span, .quick-cat span')) {
+      for (const el of document.querySelectorAll('button, summary, .consult, .pick, .seg span, .quick-cat span')) {
         const r = el.getBoundingClientRect();
         if (r.width && (r.height < 44 || r.width < 44)) bad.push(el.outerHTML.slice(0, 80));
       }
-      for (const el of document.querySelectorAll('input')) if (parseFloat(getComputedStyle(el).fontSize) < 16 && el.type !== 'radio' && !el.hidden) bad.push(el.name || el.id);
+      for (const el of document.querySelectorAll('input, textarea')) if (parseFloat(getComputedStyle(el).fontSize) < 16 && el.type !== 'radio' && el.type !== 'checkbox' && !el.hidden) bad.push(el.name || el.id);
       if (document.documentElement.scrollWidth > innerWidth) bad.push('overflow');
       return bad;
     });
@@ -208,6 +231,11 @@ const server = http.createServer((req, res) => {
     await page.click('main .body');
     assert.deepEqual(await check(), []);
     await page.click('#editor [data-close]');
+    await page.click('#open-backup');
+    await page.click('#open-chat');
+    await page.fill('#chat-text', '- 電話\n- 買い物');
+    assert.deepEqual(await check(), []);
+    await page.click('#chat [data-close]');
     await page.setViewportSize({ width: 320, height: 568 });
     assert.deepEqual(await check(), []);
     await page.fill('[name=quickDate]', '2026-06-12');

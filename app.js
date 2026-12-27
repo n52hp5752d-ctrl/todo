@@ -1,6 +1,6 @@
 import {
-  CATEGORIES, LEVELS, buildView, consultList, consultTask, dateKey, formatDeadline, isOverdue,
-  makeBackup, newId, normalizeTasks, parseBackup,
+  CATEGORIES, LEVELS, buildView, chatRequest, consultList, consultTask, dateKey, formatDeadline, isOverdue,
+  makeBackup, newId, normalizeTasks, parseBackup, parseChat,
 } from './logic.js';
 
 const $ = (id) => document.getElementById(id);
@@ -263,18 +263,70 @@ for (const b of document.querySelectorAll('[data-close]')) {
 const CONSULT_HINT = '相談文をコピーしてClaudeを開きます。入力欄に貼り付けて送ってください。';
 
 // リンクとして開くので、画面の移動はブラウザに任せてここではコピーだけを行う
-function setupConsult(id, makeText) {
+function setupCopy(id, makeText, copied = 'コピーしました。Claudeの入力欄に貼り付けて送ってください。') {
   $(id).addEventListener('click', async () => {
     try {
       await navigator.clipboard.writeText(makeText());
-      $(`${id}-status`).textContent = 'コピーしました。Claudeの入力欄に貼り付けて送ってください。';
+      $(`${id}-status`).textContent = copied;
     } catch {
       $(`${id}-status`).textContent = 'コピーできませんでした。もう一度押してください。';
     }
   });
 }
-setupConsult('consult-task', () => consultTask({ ...editorValues(), done: false }, new Date()));
-setupConsult('consult-list', () => consultList(tasks, tab, new Date()));
+setupCopy('consult-task', () => consultTask({ ...editorValues(), done: false }, new Date()));
+setupCopy('consult-list', () => consultList(tasks, tab, new Date()));
+
+/* ---------- チャットから追加 ---------- */
+
+let chatItems = [];
+const chatChecks = () => [...$('chat-list').querySelectorAll('input')];
+
+function syncChatCount() {
+  const count = chatChecks().filter((c) => c.checked).length;
+  $('chat-count').textContent = chatItems.length ? `${chatItems.length}件中${count}件を追加します` : 'タスクが見つかりません';
+  $('chat-add').disabled = !count;
+}
+
+function renderChat() {
+  const now = new Date();
+  const text = $('chat-text').value;
+  chatItems = parseChat(text, defaultCategory(), now);
+  const existing = new Set(tasks.filter((t) => !t.done).map((t) => t.title));
+  $('chat-list').innerHTML = chatItems.map((t) => {
+    const known = existing.has(t.title);
+    return `<li><label class="pick"><input type="checkbox"${known ? '' : ' checked'}><span class="body"><span class="title">${escapeHtml(t.title)}</span><span class="meta">${
+      known ? '<strong>登録済み</strong>' : ''
+    }<span class="cat cat-${t.category}">${CATEGORIES[t.category]}</span><span>${formatDeadline(t, now)}</span><span>緊急:${LEVELS[t.urgency]}</span><span>重要:${LEVELS[t.importance]}</span></span></span></label></li>`;
+  }).join('');
+  $('chat-preview').hidden = !text.trim();
+  syncChatCount();
+}
+
+$('open-chat').addEventListener('click', () => {
+  $('backup').close();
+  $('chat-text').value = '';
+  $('chat-request-status').textContent = 'チャットの最後に貼り付けて送ると、読み取りやすい形でまとめてくれます。';
+  renderChat();
+  $('chat').showModal();
+  $('chat').scrollTop = 0;
+});
+$('chat-text').addEventListener('input', renderChat);
+$('chat-list').addEventListener('change', syncChatCount);
+setupCopy('chat-request', () => chatRequest(new Date()), 'コピーしました。Claudeのチャットに貼り付けて送ってください。');
+
+$('chat-form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const checks = chatChecks();
+  const added = chatItems.filter((_, i) => checks[i].checked);
+  if (!added.length) return;
+  $('chat').close();
+  if (!commit([...tasks, ...added])) return;
+  const elsewhere = added.filter((t) => tab !== 'all' && t.category !== tab).length;
+  const ids = new Set(added.map((t) => t.id));
+  showToast(`${added.length}件を追加しました${elsewhere ? `(うち${elsewhere}件は別のタブ)` : ''}`, () => {
+    commit(tasks.filter((t) => !ids.has(t.id)));
+  });
+});
 
 /* ---------- メニュー・バックアップ ---------- */
 
