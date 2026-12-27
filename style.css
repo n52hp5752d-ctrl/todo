@@ -134,6 +134,18 @@ main {
 .quick-row button { flex: none; }
 .quick-cat { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
 .quick-cat legend { float: left; font-size: 13px; color: var(--muted); }
+.quick-levels { display: flex; gap: 8px; margin-bottom: 8px; }
+.quick-levels fieldset { flex: 1; }
+.quick-levels legend { padding: 0; font-size: 13px; line-height: 18px; color: var(--muted); }
+.quick-levels .seg { gap: 2px; }
+.quick-levels .seg span { padding: 0; }
+.quick-when .picker:first-child { flex: 1.4; }
+/* 横向きでは一覧が隠れないように横に並べる */
+@media (max-height: 480px) and (min-width: 560px) {
+  .quick { display: flex; flex-wrap: wrap; align-items: flex-end; column-gap: 12px; max-width: none; }
+  .quick-levels, .quick-when { flex: 1 1 200px; }
+  .quick-row { flex: 1 1 100%; }
+}
 input[type="text"], .picker input {
   width: 100%;
   min-width: 0;

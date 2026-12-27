@@ -34,12 +34,15 @@ const server = http.createServer((req, res) => {
   const titles = (page, id) => page.locator(`#${id} .title`).allTextContents();
   const quick = async (page, t) => { await page.fill('#quick-title', t); await page.click('#quick .primary'); };
   const detail = async (page, o) => {
-    await page.click('#quick-detail');
-    await page.fill('[name=title]', o.title);
-    if (o.date) await page.fill('[name=date]', o.date);
-    if (o.time) await page.fill('[name=time]', o.time);
-    for (const k of ['category', 'urgency', 'importance']) if (o[k]) await page.check(`[name=${k}][value=${o[k]}]`);
-    await page.click('.strong');
+    await page.fill('#quick-title', o.title);
+    if (o.date) await page.fill('[name=quickDate]', o.date);
+    if (o.time) await page.fill('[name=quickTime]', o.time);
+    for (const k of ['Category', 'Urgency', 'Importance']) {
+      const v = o[k.toLowerCase()];
+      if (v) await page.check(`[name=quick${k}][value=${v}]`);
+    }
+    if (shots && o.time === '11:59') await page.screenshot({ path: `${shots}/filled.png` });
+    await page.click('#quick .primary');
   };
   const step = async (name, fn) => { await fn(); console.log('OK', name); };
 
@@ -53,17 +56,24 @@ const server = http.createServer((req, res) => {
   });
   await step('詳細追加・必須チェック・おすすめ最大3件・重複なし', async () => {
     await page.fill('#quick-title', '');
-    await page.click('#quick-detail');
-    await page.click('.strong');
-    assert.ok(await page.isVisible('#title-error'));
-    assert.ok(await page.isDisabled('[name=time]'));
-    await page.click('#editor [data-close]');
+    assert.ok(await page.isDisabled('[name=quickTime]'));
+    await page.fill('[name=quickDate]', '2026-06-12');
+    await page.fill('[name=quickTime]', '10:00');
+    await page.click('#quick-clear');
+    assert.equal(await page.inputValue('[name=quickTime]'), '');
+    assert.ok(await page.isDisabled('[name=quickTime]'));
     await detail(page, { title: '高A', date: '2026-06-12', importance: 'high' });
     await detail(page, { title: '高B', date: '2026-06-10', time: '11:59', importance: 'high' });
     await detail(page, { title: '高C', date: '2026-06-09', importance: 'high' });
     await detail(page, { title: '高D', importance: 'high' });
     await detail(page, { title: '見積書を送る', date: '2026-06-10', urgency: 'high' });
+    await page.click('[data-tab=all]');
     await detail(page, { title: '歯医者を予約', date: '2026-06-11', time: '15:00', category: 'private', importance: 'high' });
+    // 追加後は初期値に戻る
+    assert.ok(await page.isChecked('[name=quickUrgency][value=mid]'));
+    assert.ok(await page.isChecked('[name=quickImportance][value=mid]'));
+    assert.equal(await page.inputValue('[name=quickDate]'), '');
+    await page.click('[data-tab=work]');
     assert.deepEqual(await titles(page, 'picks-list'), ['高C', '高B', '高A']);
     assert.deepEqual(await titles(page, 'open-list'), ['見積書を送る', '高D', '電話する', '<b>資料</b>']);
     assert.equal(await page.locator('.is-overdue .title').textContent(), '高C');
@@ -78,10 +88,6 @@ const server = http.createServer((req, res) => {
     assert.equal(await page.locator('main .task').count(), 9);
     assert.equal(await page.locator('main .cat').count(), 9);
     assert.ok(await page.isChecked('[name=quickCategory][value=private]'));
-    await page.click('#quick-detail');
-    assert.ok(await page.isChecked('[name=category][value=private]'));
-    if (shots) await page.screenshot({ path: `${shots}/editor.png` });
-    await page.click('#editor [data-close]');
     if (shots) await page.screenshot({ path: `${shots}/morning.png` });
   });
   await step('11:59は表示、12:00に開いたまま自動で消える', async () => {
@@ -112,6 +118,9 @@ const server = http.createServer((req, res) => {
   await step('編集・削除・元に戻す', async () => {
     await page.click('.task:has-text("高D") .body');
     assert.equal(await page.inputValue('[name=title]'), '高D');
+    await page.fill('[name=title]', ' ');
+    await page.click('.strong');
+    assert.ok(await page.isVisible('#title-error'));
     await page.fill('[name=title]', '編集後');
     await page.click('.strong');
     const before = await titles(page, 'open-list');
@@ -162,11 +171,18 @@ const server = http.createServer((req, res) => {
       return bad;
     });
     assert.deepEqual(await check(), []);
-    await page.click('#quick-detail');
+    await page.click('main .body');
     assert.deepEqual(await check(), []);
     await page.click('#editor [data-close]');
     await page.setViewportSize({ width: 320, height: 568 });
     assert.deepEqual(await check(), []);
+    await page.fill('[name=quickDate]', '2026-06-12');
+    assert.deepEqual(await check(), []);
+    if (shots) await page.screenshot({ path: `${shots}/small.png` });
+    await page.setViewportSize({ width: 667, height: 375 });
+    assert.deepEqual(await check(), []);
+    if (shots) await page.screenshot({ path: `${shots}/land.png` });
+    await page.click('#quick-clear');
     await page.setViewportSize({ width: 375, height: 667 });
   });
   await step('オフラインでも起動', async () => {

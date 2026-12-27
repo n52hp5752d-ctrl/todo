@@ -57,9 +57,31 @@
       <label class="cat-work"><input type="radio" name="quickCategory" value="work"><span>仕事</span></label>
       <label class="cat-private"><input type="radio" name="quickCategory" value="private"><span>プライベート</span></label>
     </fieldset>
+    <div class="quick-levels">
+      <fieldset>
+        <legend>緊急度</legend>
+        <div class="seg">
+          <label><input type="radio" name="quickUrgency" value="high"><span>高</span></label>
+          <label><input type="radio" name="quickUrgency" value="mid" checked><span>中</span></label>
+          <label><input type="radio" name="quickUrgency" value="low"><span>低</span></label>
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend>重要度</legend>
+        <div class="seg">
+          <label><input type="radio" name="quickImportance" value="high"><span>高</span></label>
+          <label><input type="radio" name="quickImportance" value="mid" checked><span>中</span></label>
+          <label><input type="radio" name="quickImportance" value="low"><span>低</span></label>
+        </div>
+      </fieldset>
+    </div>
+    <div class="when quick-when">
+      <label class="picker"><input name="quickDate" type="date" max="9999-12-31" aria-label="締め切りの日付"><span class="ph">締め切り日</span></label>
+      <label class="picker"><input name="quickTime" type="time" aria-label="締め切りの時刻"><span class="ph">時刻</span></label>
+      <button type="button" class="sub" id="quick-clear" aria-label="締め切りを消す" hidden>消す</button>
+    </div>
     <div class="quick-row">
       <input id="quick-title" type="text" placeholder="タスク名を入力" aria-label="タスク名" enterkeyhint="done" maxlength="200">
-      <button type="button" id="quick-detail" class="sub">詳細</button>
       <button type="submit" class="primary">追加</button>
     </div>
   </form>
@@ -69,7 +91,7 @@
   <form id="editor-form" class="sheet" novalidate autocomplete="off">
     <div class="sheet-head">
       <button type="button" class="text-btn" data-close>キャンセル</button>
-      <h2 id="editor-heading">タスクを追加</h2>
+      <h2 id="editor-heading">タスクを編集</h2>
       <button type="submit" class="text-btn strong">保存</button>
     </div>
     <div class="sheet-body">

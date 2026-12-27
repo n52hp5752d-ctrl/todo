@@ -126,6 +126,7 @@ document.querySelector('main').addEventListener('click', (e) => {
 
 /* ---------- 追加 ---------- */
 
+const quick = $('quick').elements;
 const defaultCategory = () => (tab === 'all' ? lastCategory : tab);
 
 function rememberCategory(category) {
@@ -135,8 +136,7 @@ function rememberCategory(category) {
 
 function addTask(fields) {
   const task = {
-    id: newId(), date: '', time: '', urgency: 'mid', importance: 'mid',
-    done: false, doneAt: null, createdAt: Date.now(), ...fields,
+    id: newId(), ...fields, done: false, doneAt: null, createdAt: Date.now(),
   };
   rememberCategory(task.category);
   commit([...tasks, task]);
@@ -144,6 +144,26 @@ function addTask(fields) {
   row?.classList.add('is-new');
   row?.scrollIntoView({ block: 'nearest' });
 }
+
+// 時刻は日付があるときだけ入力できる
+function syncWhen(date, time) {
+  if (!date.value) time.value = '';
+  time.disabled = !date.value;
+  for (const input of [date, time]) input.classList.toggle('empty', !input.value);
+}
+function syncQuick() {
+  syncWhen(quick.quickDate, quick.quickTime);
+  $('quick-clear').hidden = !quick.quickDate.value;
+}
+for (const input of [quick.quickDate, quick.quickTime]) {
+  input.addEventListener('input', syncQuick);
+  input.addEventListener('change', syncQuick);
+}
+$('quick-clear').addEventListener('click', () => {
+  quick.quickDate.value = '';
+  syncQuick();
+});
+syncQuick();
 
 $('quick').addEventListener('change', (e) => {
   if (e.target.name === 'quickCategory') rememberCategory(e.target.value);
@@ -153,12 +173,20 @@ $('quick').addEventListener('submit', (e) => {
   const input = $('quick-title');
   const title = input.value.trim();
   if (title) {
-    input.value = '';
-    addTask({ title, category: defaultCategory() });
+    const task = {
+      title,
+      category: defaultCategory(),
+      date: quick.quickDate.value,
+      time: quick.quickTime.value,
+      urgency: quick.quickUrgency.value,
+      importance: quick.quickImportance.value,
+    };
+    e.target.reset(); // 次のタスクのために「中・締め切りなし」へ戻す
+    syncQuick();
+    addTask(task);
   }
   input.focus(); // 続けて入力できるようにキーボードを出したままにする
 });
-$('quick-detail').addEventListener('click', () => openEditor(null));
 
 /* ---------- 編集画面 ---------- */
 
@@ -168,22 +196,14 @@ const field = form.elements;
 let editingId = null;
 
 function syncDateFields() {
-  if (!field.date.value) field.time.value = '';
-  field.time.disabled = !field.date.value;
-  for (const input of [field.date, field.time]) input.classList.toggle('empty', !input.value);
+  syncWhen(field.date, field.time);
   $('clear-date').disabled = !field.date.value;
   $('clear-time').disabled = !field.time.value;
 }
 
 function openEditor(task) {
-  editingId = task ? task.id : null;
-  const v = task || {
-    title: $('quick-title').value, category: defaultCategory(),
-    date: '', time: '', urgency: 'mid', importance: 'mid',
-  };
-  for (const name of ['title', 'category', 'date', 'time', 'urgency', 'importance']) field[name].value = v[name];
-  $('editor-heading').textContent = task ? 'タスクを編集' : 'タスクを追加';
-  $('delete').hidden = !task;
+  editingId = task.id;
+  for (const name of ['title', 'category', 'date', 'time', 'urgency', 'importance']) field[name].value = task[name];
   $('title-error').hidden = true;
   syncDateFields();
   editor.showModal();
@@ -216,12 +236,7 @@ form.addEventListener('submit', (e) => {
     importance: field.importance.value,
   };
   editor.close();
-  if (editingId) {
-    commit(tasks.map((t) => (t.id === editingId ? { ...t, ...values } : t)));
-  } else {
-    $('quick-title').value = '';
-    addTask(values);
-  }
+  commit(tasks.map((t) => (t.id === editingId ? { ...t, ...values } : t)));
 });
 
 $('delete').addEventListener('click', () => {

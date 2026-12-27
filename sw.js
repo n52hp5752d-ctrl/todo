@@ -1,5 +1,5 @@
 // アプリのファイルを更新したら、この番号も必ず上げる(上げないと古い表示のまま残る)
-const VERSION = 1;
+const VERSION = 2;
 const PREFIX = 'my-todo-';
 const CACHE = `${PREFIX}v${VERSION}`;
 const FILES = [
