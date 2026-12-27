@@ -1,0 +1,336 @@
+import {
+  CATEGORIES, LEVELS, buildView, dateKey, formatDeadline, isOverdue,
+  makeBackup, newId, normalizeTasks, parseBackup,
+} from './logic.js';
+
+const $ = (id) => document.getElementById(id);
+
+/* ---------- 保存 ---------- */
+
+// github.io の同じアドレスを使う他のアプリと混ざらない名前にする
+const KEYS = { tasks: 'my-todo:tasks', tab: 'my-todo:tab', category: 'my-todo:last-category' };
+
+function read(key) {
+  try { return localStorage.getItem(key); } catch { return null; }
+}
+function write(key, value) {
+  try { localStorage.setItem(key, value); return true; } catch { return false; }
+}
+
+function loadTasks() {
+  const raw = read(KEYS.tasks);
+  if (!raw) return [];
+  try {
+    return normalizeTasks(JSON.parse(raw));
+  } catch {
+    write(`${KEYS.tasks}:broken`, raw); // 読めないデータも捨てずに控えておく
+    return [];
+  }
+}
+
+let tasks = loadTasks();
+let tab = ['work', 'private', 'all'].includes(read(KEYS.tab)) ? read(KEYS.tab) : 'work';
+let lastCategory = read(KEYS.category) === 'private' ? 'private' : 'work';
+let saved = true;
+
+function commit(next) {
+  tasks = next;
+  saved = write(KEYS.tasks, JSON.stringify(tasks));
+  render();
+  if (!saved) showToast('保存できませんでした。バックアップを書き出してください');
+  return saved;
+}
+
+/* ---------- 表示 ---------- */
+
+const escapeHtml = (s) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
+function taskHtml(t, now) {
+  const overdue = isOverdue(t, now);
+  const title = escapeHtml(t.title);
+  const level = (label, v) => `<span class="level-${v}">${label}:${LEVELS[v]}</span>`;
+  return `<li class="task${t.done ? ' is-done' : ''}${overdue ? ' is-overdue' : ''}" data-id="${escapeHtml(t.id)}">
+    <button type="button" class="check" data-act="toggle" aria-pressed="${t.done}" aria-label="${title}を${t.done ? '未完了に戻す' : '完了にする'}"><i>${t.done ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 13l5 5L19 7"/></svg>' : ''}</i></button>
+    <button type="button" class="body" data-act="edit"><span class="title">${title}</span><span class="meta">${
+      tab === 'all' ? `<span class="cat cat-${t.category}">${CATEGORIES[t.category]}</span>` : ''
+    }<span class="due">${overdue ? '期限切れ ' : ''}${formatDeadline(t, now)}</span>${level('緊急', t.urgency)}${level('重要', t.importance)}</span></button>
+  </li>`;
+}
+
+// 内容が変わったときだけ書き換える(毎分の更新でタップ操作を邪魔しないため)
+const lastHtml = new Map();
+function setList(id, list, now) {
+  const html = list.map((t) => taskHtml(t, now)).join('');
+  if (lastHtml.get(id) === html) return;
+  lastHtml.set(id, html);
+  $(id).innerHTML = html;
+}
+
+function render() {
+  const now = new Date();
+  const { picks, rest, done } = buildView(tasks, tab, now);
+  setList('picks-list', picks, now);
+  setList('open-list', rest, now);
+  setList('done-list', done, now);
+  $('picks').hidden = !picks.length;
+  $('empty').hidden = picks.length + rest.length > 0;
+  $('done').hidden = !done.length;
+  $('done-count').textContent = `${done.length}件`;
+  for (const b of document.querySelectorAll('[data-tab]')) b.setAttribute('aria-pressed', b.dataset.tab === tab);
+  $('quick-cat').hidden = tab !== 'all';
+  for (const r of $('quick').elements.quickCategory) r.checked = r.value === lastCategory;
+}
+
+let toastTimer;
+let undoAction = null;
+function showToast(text, undo = null) {
+  clearTimeout(toastTimer);
+  undoAction = undo;
+  $('toast-text').textContent = text;
+  $('toast-undo').hidden = !undo;
+  $('toast').hidden = false;
+  toastTimer = setTimeout(hideToast, undo ? 8000 : 5000);
+}
+function hideToast() {
+  $('toast').hidden = true;
+  undoAction = null;
+}
+$('toast-undo').addEventListener('click', () => {
+  const undo = undoAction;
+  hideToast();
+  undo?.();
+});
+
+/* ---------- タブ・一覧 ---------- */
+
+document.querySelector('.tabs').addEventListener('click', (e) => {
+  const button = e.target.closest('[data-tab]');
+  if (!button) return;
+  tab = button.dataset.tab;
+  write(KEYS.tab, tab);
+  render();
+  scrollTo(0, 0);
+});
+
+document.querySelector('main').addEventListener('click', (e) => {
+  const button = e.target.closest('[data-act]');
+  if (!button) return;
+  const id = button.closest('.task').dataset.id;
+  if (button.dataset.act === 'edit') openEditor(tasks.find((t) => t.id === id));
+  else {
+    commit(tasks.map((t) => (t.id === id
+      ? { ...t, done: !t.done, doneAt: t.done ? null : Date.now() }
+      : t)));
+  }
+});
+
+/* ---------- 追加 ---------- */
+
+const defaultCategory = () => (tab === 'all' ? lastCategory : tab);
+
+function rememberCategory(category) {
+  lastCategory = category;
+  write(KEYS.category, category);
+}
+
+function addTask(fields) {
+  const task = {
+    id: newId(), date: '', time: '', urgency: 'mid', importance: 'mid',
+    done: false, doneAt: null, createdAt: Date.now(), ...fields,
+  };
+  rememberCategory(task.category);
+  commit([...tasks, task]);
+  const row = document.querySelector(`.task[data-id="${CSS.escape(task.id)}"]`);
+  row?.classList.add('is-new');
+  row?.scrollIntoView({ block: 'nearest' });
+}
+
+$('quick').addEventListener('change', (e) => {
+  if (e.target.name === 'quickCategory') rememberCategory(e.target.value);
+});
+$('quick').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const input = $('quick-title');
+  const title = input.value.trim();
+  if (title) {
+    input.value = '';
+    addTask({ title, category: defaultCategory() });
+  }
+  input.focus(); // 続けて入力できるようにキーボードを出したままにする
+});
+$('quick-detail').addEventListener('click', () => openEditor(null));
+
+/* ---------- 編集画面 ---------- */
+
+const editor = $('editor');
+const form = $('editor-form');
+const field = form.elements;
+let editingId = null;
+
+function syncDateFields() {
+  if (!field.date.value) field.time.value = '';
+  field.time.disabled = !field.date.value;
+  for (const input of [field.date, field.time]) input.classList.toggle('empty', !input.value);
+  $('clear-date').disabled = !field.date.value;
+  $('clear-time').disabled = !field.time.value;
+}
+
+function openEditor(task) {
+  editingId = task ? task.id : null;
+  const v = task || {
+    title: $('quick-title').value, category: defaultCategory(),
+    date: '', time: '', urgency: 'mid', importance: 'mid',
+  };
+  for (const name of ['title', 'category', 'date', 'time', 'urgency', 'importance']) field[name].value = v[name];
+  $('editor-heading').textContent = task ? 'タスクを編集' : 'タスクを追加';
+  $('delete').hidden = !task;
+  $('title-error').hidden = true;
+  syncDateFields();
+  editor.showModal();
+  editor.scrollTop = 0;
+}
+
+for (const name of ['date', 'time']) {
+  field[name].addEventListener('input', syncDateFields);
+  field[name].addEventListener('change', syncDateFields);
+  $(`clear-${name}`).addEventListener('click', () => {
+    field[name].value = '';
+    syncDateFields();
+  });
+}
+
+form.addEventListener('submit', (e) => {
+  e.preventDefault();
+  const title = field.title.value.trim();
+  $('title-error').hidden = !!title;
+  if (!title) {
+    field.title.focus();
+    return;
+  }
+  const values = {
+    title,
+    category: field.category.value,
+    date: field.date.value,
+    time: field.time.value,
+    urgency: field.urgency.value,
+    importance: field.importance.value,
+  };
+  editor.close();
+  if (editingId) {
+    commit(tasks.map((t) => (t.id === editingId ? { ...t, ...values } : t)));
+  } else {
+    $('quick-title').value = '';
+    addTask(values);
+  }
+});
+
+$('delete').addEventListener('click', () => {
+  const index = tasks.findIndex((t) => t.id === editingId);
+  editor.close();
+  if (index < 0) return;
+  const removed = tasks[index];
+  if (!commit(tasks.filter((t) => t !== removed))) return;
+  showToast('タスクを削除しました', () => {
+    commit([...tasks.slice(0, index), removed, ...tasks.slice(index)]);
+  });
+});
+
+for (const b of document.querySelectorAll('[data-close]')) {
+  b.addEventListener('click', () => b.closest('dialog').close());
+}
+
+/* ---------- バックアップ ---------- */
+
+$('open-backup').addEventListener('click', () => $('backup').showModal());
+
+function download(file) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(file);
+  a.download = file.name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+}
+
+$('export').addEventListener('click', async () => {
+  const now = new Date();
+  const file = new File([makeBackup(tasks, now)], `todo-backup-${dateKey(now)}.json`, { type: 'application/json' });
+  if (!navigator.canShare?.({ files: [file] })) {
+    download(file);
+    return;
+  }
+  try {
+    await navigator.share({ files: [file] });
+  } catch (err) {
+    if (err.name !== 'AbortError') download(file); // AbortError は利用者が共有を閉じただけ
+  }
+});
+
+$('import').addEventListener('click', () => $('import-file').click());
+$('import-file').addEventListener('change', async (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  let result;
+  try {
+    result = parseBackup(await file.text());
+  } catch {
+    $('backup').close();
+    showToast('このファイルは読み込めませんでした。今のタスクはそのままです');
+    return;
+  } finally {
+    e.target.value = '';
+  }
+  const count = result.tasks.length;
+  if (!confirm(`今の${tasks.length}件を、ファイルの${count}件に置き換えますか?`)) return;
+  const previous = tasks;
+  $('backup').close();
+  if (!commit(result.tasks)) return;
+  const skipped = result.skipped ? `(${result.skipped}件は読み込めず除外)` : '';
+  showToast(`${count}件を読み込みました${skipped}`, () => commit(previous));
+});
+
+/* ---------- 時刻による自動更新 ---------- */
+
+// 毎分0秒に表示を見直す(12:00の切り替え、期限切れ、日付の変わり目)
+function scheduleTick() {
+  setTimeout(() => {
+    render();
+    scheduleTick();
+  }, 60000 - (Date.now() % 60000) + 20);
+}
+scheduleTick();
+
+// アプリを開き直したとき。iPhoneでは裏にいる間タイマーが止まるため必要
+function refresh() {
+  if (document.visibilityState !== 'visible') return;
+  if (saved) tasks = loadTasks();
+  render();
+}
+document.addEventListener('visibilitychange', refresh);
+addEventListener('pageshow', refresh);
+addEventListener('focus', refresh);
+addEventListener('storage', refresh);
+
+/* ---------- 画面下部とキーボード ---------- */
+
+const viewport = window.visualViewport;
+function placeBottom() {
+  const typing = document.activeElement === $('quick-title');
+  const hidden = viewport && viewport.scale === 1 ? innerHeight - viewport.height - viewport.offsetTop : 0;
+  document.documentElement.style.setProperty('--kb', `${typing ? Math.max(0, Math.round(hidden)) : 0}px`);
+  document.documentElement.classList.toggle('kb-open', typing && !!viewport && innerHeight - viewport.height > 120);
+}
+viewport?.addEventListener('resize', placeBottom);
+viewport?.addEventListener('scroll', placeBottom);
+$('quick-title').addEventListener('focus', placeBottom);
+$('quick-title').addEventListener('blur', placeBottom);
+
+new ResizeObserver(([entry]) => {
+  document.documentElement.style.setProperty('--bottom-h', `${Math.ceil(entry.target.offsetHeight)}px`);
+}).observe($('bottom'));
+
+render();
+
+/* ---------- オフライン対応 ---------- */
+
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+navigator.storage?.persist?.().catch(() => {});

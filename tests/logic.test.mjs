@@ -1,0 +1,76 @@
+// 実行: node --test tests/logic.test.mjs
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { buildView, compareTasks, isMorning, isOverdue, makeBackup, normalizeTask, parseBackup, formatDeadline } from '../logic.js';
+
+let n = 0;
+const T = (title, o = {}) => normalizeTask({ id: `t${n}`, title, createdAt: ++n, ...o });
+const at = (h, m = 0, s = 0) => new Date(2026, 5, 10, h, m, s);
+const names = (l) => l.map((t) => t.title);
+
+test('並び順: 締め切り→緊急度→重要度→作成順、締め切りなしは最後', () => {
+  const list = [
+    T('なし', { urgency: 'high', importance: 'high' }),
+    T('後の日', { date: '2026-06-12', urgency: 'high' }),
+    T('緊急中・重要中・先に作成', { date: '2026-06-11', time: '10:00' }),
+    T('緊急中・重要中・後に作成', { date: '2026-06-11', time: '10:00' }),
+    T('緊急中・重要高', { date: '2026-06-11', time: '10:00', importance: 'high' }),
+    T('緊急高・重要低', { date: '2026-06-11', time: '10:00', urgency: 'high', importance: 'low' }),
+    T('緊急低・重要高', { date: '2026-06-11', time: '10:00', urgency: 'low', importance: 'high' }),
+    T('期限切れ', { date: '2026-06-09', urgency: 'low', importance: 'low' }),
+  ];
+  const want = ['期限切れ', '緊急高・重要低', '緊急中・重要高', '緊急中・重要中・先に作成', '緊急中・重要中・後に作成', '緊急低・重要高', '後の日', 'なし'];
+  assert.deepEqual(names([...list].sort(compareTasks)), want);
+  assert.deepEqual(names([...list].reverse().sort(compareTasks)), want);
+});
+
+test('時刻なしは23:59と同じ扱い', () => {
+  const none = T('時刻なし', { date: '2026-06-10' });
+  const same = T('23:59', { date: '2026-06-10', time: '23:59', urgency: 'high' });
+  const before = T('23:58', { date: '2026-06-10', time: '23:58', urgency: 'low' });
+  assert.deepEqual(names([none, same, before].sort(compareTasks)), ['23:58', '23:59', '時刻なし']);
+  assert.equal(isOverdue(none, at(23, 58, 59)), false);
+  assert.equal(isOverdue(none, new Date(2026, 5, 11)), true);
+  assert.equal(isOverdue({ ...none, done: true }, new Date(2026, 5, 11)), false);
+});
+
+test('午前の判定: 5:00〜11:59', () => {
+  assert.deepEqual([at(4, 59, 59), at(5), at(11, 59, 59), at(12), at(0)].map(isMorning), [false, true, true, false, false]);
+});
+
+test('午前のおすすめ: 重要度高を最大3件、重複なし、残りは通常順', () => {
+  const list = [
+    T('低', { date: '2026-06-09', importance: 'low' }),
+    T('高4', { importance: 'high' }),
+    T('高3', { date: '2026-06-13', importance: 'high' }),
+    T('高1', { date: '2026-06-09', importance: 'high' }),
+    T('高2', { date: '2026-06-12', importance: 'high' }),
+    T('高・完了', { date: '2026-06-01', importance: 'high', done: true }),
+    T('高・私用', { date: '2026-06-01', importance: 'high', category: 'private' }),
+  ];
+  const am = buildView(list, 'work', at(11, 59));
+  assert.deepEqual(names(am.picks), ['高1', '高2', '高3']);
+  assert.deepEqual(names(am.rest), ['低', '高4']);
+  assert.deepEqual(names(am.done), ['高・完了']);
+  const pm = buildView(list, 'work', at(12));
+  assert.deepEqual(pm.picks, []);
+  assert.deepEqual(names(pm.rest), ['高1', '低', '高2', '高3', '高4']);
+  assert.deepEqual(names(buildView(list, 'all', at(9)).picks), ['高・私用', '高1', '高2']);
+  assert.deepEqual(names(buildView(list, 'private', at(12)).rest), ['高・私用']);
+});
+
+test('バックアップ: 往復で同じ内容、不正なファイルは拒否', () => {
+  const list = [T('a', { date: '2026-06-10', time: '09:30' }), T('b', { done: true, doneAt: 5, category: 'private' })];
+  assert.deepEqual(parseBackup(makeBackup(list, at(9))), { tasks: list, skipped: 0 });
+  for (const bad of ['', 'x', 'null', '[]', '{"tasks":[]}', '{"app":"todo","tasks":[{"title":" "}]}']) assert.throws(() => parseBackup(bad));
+  const odd = parseBackup('{"app":"todo","tasks":[{"title":"x","id":"1","date":"2026-02-31","time":"10:00","urgency":"constructor"},{"title":"y","id":"1"},{}]}');
+  assert.equal(odd.skipped, 1);
+  assert.equal(odd.tasks[0].date + odd.tasks[0].time + odd.tasks[0].urgency, 'mid');
+  assert.notEqual(odd.tasks[0].id, odd.tasks[1].id);
+});
+
+test('締め切りの表示', () => {
+  assert.equal(formatDeadline(T('a', { date: '2026-06-10', time: '18:00' }), at(9)), '今日 18:00');
+  assert.equal(formatDeadline(T('a', { date: '2026-06-15' }), at(9)), '6/15(月)');
+  assert.equal(formatDeadline(T('a', { date: '2027-01-01' }), at(9)), '2027/1/1(金)');
+});
